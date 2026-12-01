@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-VERSION = "0.38.5"
+VERSION = "0.38.6"
 APP_NAME = "Curatarr"
 
 

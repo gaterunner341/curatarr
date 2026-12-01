@@ -138,11 +138,33 @@ class Arr:
                        for i in items), key=lambda t: t["title"].lower())
 
     def rename_preview(self, item_id: int) -> list[dict]:
-        """Files Radarr/Sonarr would rename to follow its naming format: [{existing, new, season, episodes}]."""
+        """Files Radarr/Sonarr would rename to follow its naming format: [{existing, new, season, episodes}].
+
+        Each file is checked against the service's own file record (what Manage Episodes / the
+        movie's Files tab show): a file whose stored name already is the new name isn't listed,
+        and the current name shown is the stored one."""
         key = "movieId" if self.kind == "radarr" else "seriesId"
-        return [{"existing": f.get("existingPath") or "", "new": f.get("newPath") or "",
-                 "season": f.get("seasonNumber"), "episodes": f.get("episodeNumbers") or []}
-                for f in self._ui_json("/rename", **{key: item_id})]
+        preview = self._ui_json("/rename", **{key: item_id})
+        if not preview:
+            return []
+        try:
+            records = self._ui_json("/moviefile" if self.kind == "radarr" else "/episodefile", **{key: item_id})
+        except ArrError:
+            records = []            # can't check: list the preview as it is
+        current = {r.get("id"): (r.get("relativePath") or "") for r in records or [] if isinstance(r, dict)}
+        out = []
+        for f in preview:
+            file_id = f.get("movieFileId") if self.kind == "radarr" else f.get("episodeFileId")
+            existing, new = f.get("existingPath") or "", f.get("newPath") or ""
+            stored = current.get(file_id)
+            if stored is not None:
+                if stored == new:          # already renamed: Sonarr/Radarr has nothing to do
+                    continue
+                existing = stored
+            out.append({"existing": existing, "new": new,
+                        "season": f.get("seasonNumber"), "episodes": f.get("episodeNumbers") or []})
+        self.last_preview = {"api": self._ui_api(), "listed": len(preview), "kept": len(out)}
+        return out
 
     def search_titles(self, refs: list[MediaRef]) -> dict:
         """Start an automatic search for these titles in Radarr/Sonarr (those it has).

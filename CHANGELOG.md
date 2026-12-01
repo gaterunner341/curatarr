@@ -3,6 +3,11 @@
 The version shown in the web UI's sidebar matches these entries. Each
 release is also published as `ghcr.io/gaterunner341/curatarr:<version>`.
 
+## 0.38.6
+
+- **Rogue Filenames checks every file against Radarr's and Sonarr's own file records** (what Manage Episodes and a movie's Files tab show). A file already stored under its new name is no longer listed, and the current name shown is the stored one.
+- The log now says which API each scan used, and **Check again** logs how many files the rename preview listed and how many are still named differently in the file records.
+
 ## 0.38.5
 
 - **Rogue Filenames now matches Sonarr v5.** Sonarr v5's own UI (Preview Rename, Organize) asks its new `/api/v5` for the rename preview, but Curatarr asked the old `/api/v3` one, which on Sonarr v5 lists files that are already named correctly (for example The Rookie, whose files already read "The Rookie (2018) - S08E01"). Curatarr now asks the same API as Sonarr's UI when Sonarr is v5 or newer, so the list and Sonarr agree. **Scan again** after updating.

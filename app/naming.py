@@ -35,6 +35,7 @@ def last() -> dict:
 def _scan_service(client: arr.Arr) -> dict:
     """One service: its naming formats and every title with files named differently."""
     formats = client.naming()
+    log.info("Rogue Filenames: asking %s through /api/%s", client.kind.title(), client._ui_api())
     titles = client.titles_with_files()
     progress.update(service=client.kind, done=0, total=len(titles))
     items = []
@@ -103,8 +104,10 @@ def recheck(kind: str, item_id: int) -> dict:
         else:
             items.remove(item)
         db.save_settings({"naming_scan": json.dumps(saved)})
-    log.info("Rogue Filenames: %s '%s' checked again: %d file(s) to rename", kind.title(),
-             (item or {}).get("title", item_id), len(files))
+    info = getattr(client, "last_preview", None) or {"api": client._ui_api(), "listed": 0, "kept": 0}
+    log.info("Rogue Filenames: %s '%s' (id %s) checked again through /api/%s: its rename preview listed %d file(s), "
+             "%d still named differently from the new name in its file records", kind.title(),
+             (item or {}).get("title", item_id), item_id, info["api"], info["listed"], info["kept"])
     return {"files": files}
 
 

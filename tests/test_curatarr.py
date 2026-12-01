@@ -1834,6 +1834,7 @@ def test_rogue_filenames_use_sonarr_v5_api(monkeypatch):
     """Sonarr v5's UI uses /api/v5; its old /api/v3 rename preview can list files that are already right."""
     from app import naming
     calls = []
+    v5_rename = []
 
     def sonarr(request):
         path = request.url.path
@@ -1849,7 +1850,10 @@ def test_rogue_filenames_use_sonarr_v5_api(monkeypatch):
             return httpx.Response(200, json=[{"existingPath": "Season 8/The Rookie - S08E01.mkv",
                                               "newPath": "Season 8/The Rookie (2018) - S08E01.mkv"}])
         if path == "/api/v5/rename":
-            return httpx.Response(200, json=[])
+            return httpx.Response(200, json=v5_rename)
+        if path == "/api/v5/episodefile":
+            return httpx.Response(200, json=[{"id": 1, "relativePath": "Season 8/The Rookie (2018) - S08E01.mkv"},
+                                             {"id": 2, "relativePath": "Season 8/The Rookie - S08E02.mkv"}])
         return httpx.Response(404)
 
     real_client = httpx.Client
@@ -1859,6 +1863,15 @@ def test_rogue_filenames_use_sonarr_v5_api(monkeypatch):
     assert s["items"] == [] and s["checked"] == 1
     assert "/api/v5/rename" in calls and "/api/v3/rename" not in calls
     assert s["formats"]["renameEpisodes"] is True
+
+    # The preview is checked against Sonarr's file records (what Manage Episodes shows): a file
+    # already stored under its new name isn't listed, and the stored name is the one shown.
+    v5_rename[:] = [{"episodeFileId": 1, "existingPath": "Season 8/The Rookie - S08E01.mkv",
+                     "newPath": "Season 8/The Rookie (2018) - S08E01.mkv"},
+                    {"episodeFileId": 2, "existingPath": "old name.mkv",
+                     "newPath": "Season 8/The Rookie (2018) - S08E02.mkv"}]
+    s = naming.scan()["services"]["sonarr"]
+    assert [f["existing"] for f in s["items"][0]["files"]] == ["Season 8/The Rookie - S08E02.mkv"]
     db.save_settings({"sonarr_url": "", "sonarr_api_key": "", "naming_scan": ""})
 
 
