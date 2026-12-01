@@ -2662,7 +2662,9 @@ async function roguePage() {
           return `<tr class="rogue-row ${shut ? "shut" : ""}" data-rogue-key="${esc(key)}">
           <td style="vertical-align:top;min-width:180px"><button type="button" class="rogue-toggle" aria-expanded="${!shut}"
               title="Show or hide the files"><span class="rogue-caret">▾</span> <strong>${esc(i.title)}</strong>${i.year ? ` <span class="muted">(${i.year})</span>` : ""}</button>
-            <div class="small muted mono">${esc(i.path)}</div></td>
+            <div class="small muted mono">${esc(i.path)}</div>
+            <button type="button" class="small rogue-recheck" data-rogue-recheck="${esc(i.id)}"
+              title="Ask ${NAMES[kind]} again whether these files still need renaming">Check again</button></td>
           <td><div class="rogue-summary small muted">${i.files.length} file${i.files.length === 1 ? "" : "s"} hidden. Click the title to show them.</div>
             <div class="rogue-files">${i.files.map((f) => `<div class="rogue-file"><span class="old">${esc(f.existing)}</span><span class="arrow">→</span>${esc(f.new)}</div>`).join("")}</div></td></tr>`;
         }).join("")}
@@ -2712,6 +2714,20 @@ async function roguePage() {
     tr.classList.toggle("shut", shut);
     b.setAttribute("aria-expanded", String(!shut));
   });
+  view.querySelectorAll("[data-rogue-recheck]").forEach((b) => b.onclick = () => guard(async () => {
+    const title = b.closest("tr").querySelector(".rogue-toggle strong")?.textContent || "This title";
+    b.disabled = true;
+    b.textContent = "Checking…";
+    try {
+      const r = await api("POST", "/naming/recheck", { service: tab, id: Number(b.dataset.rogueRecheck) });
+      toast(r.files.length ? `${title}: ${r.files.length} file${r.files.length === 1 ? "" : "s"} still to rename`
+        : `${title}: every file follows the naming format now`);
+      await roguePage();
+    } finally {
+      b.disabled = false;
+      b.textContent = "Check again";
+    }
+  }));
   view.querySelectorAll("[data-rogue-all]").forEach((b) => b.onclick = () => {
     state.rogueAllShut = b.dataset.rogueAll === "collapse";
     state.rogueFlipped.clear();

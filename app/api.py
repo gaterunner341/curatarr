@@ -170,6 +170,21 @@ def naming_scan():
     return {"started": True}
 
 
+@router.post("/naming/recheck")
+def naming_recheck(body: dict = Body(...)):
+    """Ask Radarr/Sonarr again about one title (``service``, ``id``) and update the list."""
+    from . import naming
+    kind = body.get("service")
+    if kind not in ("radarr", "sonarr"):
+        raise HTTPException(422, "service must be radarr or sonarr")
+    try:
+        return naming.recheck(kind, int(body.get("id")))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, str(exc))
+    except (arr.ArrError, httpx.HTTPError) as exc:
+        raise HTTPException(502, f"{kind.title()} couldn't be reached: {exc}")
+
+
 @router.post("/naming/stop")
 def naming_stop():
     from . import naming

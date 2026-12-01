@@ -339,3 +339,5 @@ pre { background: var(--bg); border: 1px solid var(--border); border-radius: 6px
 
 /* Badges for picked titles, under the fresh-poster bar */
 .fresh-badges { margin-bottom: 12px; }
+
+.rogue-recheck { margin-top: 6px; }

@@ -83,6 +83,31 @@ def scan() -> dict:
     return result
 
 
+def recheck(kind: str, item_id: int) -> dict:
+    """Ask Radarr/Sonarr again about one title and update the saved scan: its files now, or
+    the title taken off the list when nothing needs renaming any more."""
+    saved = last()
+    service = (saved.get("services") or {}).get(kind)
+    if service is None:
+        raise ValueError(f"No {kind.title()} scan to update")
+    with httpx.Client(timeout=60) as http:
+        client = arr.Arr(kind, db.get_settings(), http)
+        if not (client.url and client.api_key):
+            raise ValueError(f"{kind.title()} isn't set up in Settings")
+        files = client.rename_preview(item_id)
+    items = service.get("items") or []
+    item = next((i for i in items if i.get("id") == item_id), None)
+    if item is not None:
+        if files:
+            item["files"] = files
+        else:
+            items.remove(item)
+        db.save_settings({"naming_scan": json.dumps(saved)})
+    log.info("Rogue Filenames: %s '%s' checked again: %d file(s) to rename", kind.title(),
+             (item or {}).get("title", item_id), len(files))
+    return {"files": files}
+
+
 def stop() -> None:
     if progress["running"]:
         progress["stopping"] = True

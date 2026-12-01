@@ -3,6 +3,10 @@
 The version shown in the web UI's sidebar matches these entries. Each
 release is also published as `ghcr.io/gaterunner341/curatarr:<version>`.
 
+## 0.38.4
+
+- **Rogue Filenames: Check again on each title.** The list is what Radarr and Sonarr said at the last scan, so a title you've renamed since still showed up until the next full scan. **Check again** asks Radarr or Sonarr about just that title right now. If nothing needs renaming any more, it comes off the list; otherwise its files are updated.
+
 ## 0.38.3
 
 - **Fresh posters for specific titles: the poster grid updates by itself** when the work is done. After **Apply badges**, **Remove their badges** or **Refresh**, the posters reload once the background work finishes, so you see the new ones without reloading the page. Your filter and how far you've scrolled stay put.

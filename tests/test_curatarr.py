@@ -1808,6 +1808,25 @@ def test_rogue_filenames_scan(monkeypatch):
     assert [i["title"] for i in s["items"]] == ["Heat"]
     assert s["items"][0]["files"][0]["existing"] == "heat.1995.mkv" and s["items"][0]["files"][0]["new"] == "Heat (1995).mkv"
     assert naming.last()["services"]["radarr"]["items"][0]["id"] == 1 and not naming.progress["running"]
+
+    # Renamed in Radarr since the scan: checking the title again takes it off the list.
+    renamed = {"done": False}
+    real_radarr = radarr
+
+    def radarr_after(request):
+        if request.url.path == "/api/v3/rename" and renamed["done"]:
+            return httpx.Response(200, json=[])
+        return real_radarr(request)
+
+    monkeypatch.setattr(naming.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(radarr_after)))
+    assert naming.recheck("radarr", 1)["files"][0]["new"] == "Heat (1995).mkv"     # still to rename: kept
+    assert [i["id"] for i in naming.last()["services"]["radarr"]["items"]] == [1]
+    renamed["done"] = True
+    from fastapi.testclient import TestClient
+    from app.main import app
+    resp = TestClient(app).post("/api/naming/recheck", json={"service": "radarr", "id": 1})
+    assert resp.status_code == 200 and resp.json() == {"files": []}
+    assert naming.last()["services"]["radarr"]["items"] == []
     db.save_settings({"radarr_url": "", "radarr_api_key": "", "naming_scan": ""})
 
 
