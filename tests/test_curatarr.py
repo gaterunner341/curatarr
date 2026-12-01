@@ -1830,6 +1830,38 @@ def test_rogue_filenames_scan(monkeypatch):
     db.save_settings({"radarr_url": "", "radarr_api_key": "", "naming_scan": ""})
 
 
+def test_rogue_filenames_use_sonarr_v5_api(monkeypatch):
+    """Sonarr v5's UI uses /api/v5; its old /api/v3 rename preview can list files that are already right."""
+    from app import naming
+    calls = []
+
+    def sonarr(request):
+        path = request.url.path
+        calls.append(path)
+        if path == "/api/v3/system/status":
+            return httpx.Response(200, json={"version": "5.0.0.3041"})
+        if path.endswith("/config/naming"):
+            return httpx.Response(200, json={"renameEpisodes": True, "standardEpisodeFormat": "{Series TitleYear} - S{season:00}E{episode:00}"})
+        if path == "/api/v3/series":
+            return httpx.Response(200, json=[{"id": 7, "title": "The Rookie", "year": 2018, "path": "/TV/The Rookie (2018)",
+                                              "statistics": {"episodeFileCount": 2}}])
+        if path == "/api/v3/rename":          # stale: what Sonarr's own UI doesn't show
+            return httpx.Response(200, json=[{"existingPath": "Season 8/The Rookie - S08E01.mkv",
+                                              "newPath": "Season 8/The Rookie (2018) - S08E01.mkv"}])
+        if path == "/api/v5/rename":
+            return httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    real_client = httpx.Client
+    monkeypatch.setattr(naming.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(sonarr)))
+    db.save_settings({"radarr_url": "", "sonarr_url": "http://s", "sonarr_api_key": "k", "naming_scan": ""})
+    s = naming.scan()["services"]["sonarr"]
+    assert s["items"] == [] and s["checked"] == 1
+    assert "/api/v5/rename" in calls and "/api/v3/rename" not in calls
+    assert s["formats"]["renameEpisodes"] is True
+    db.save_settings({"sonarr_url": "", "sonarr_api_key": "", "naming_scan": ""})
+
+
 def test_sonarr_finds_show_without_tvdb_link_on_tmdb():
     from app import arr as arr_mod
     from app.sources import MediaRef

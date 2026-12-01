@@ -31,11 +31,11 @@ class Arr:
     def configured(self) -> bool:
         return bool(self.url and self.api_key and self.root_folder and self.quality_profile)
 
-    def _request(self, method: str, path: str, **kwargs):
+    def _request(self, method: str, path: str, api: str = "v3", **kwargs):
         if not (self.url and self.api_key):
             raise ArrError(f"{self.kind.title()} URL and API key are not configured")
         try:
-            resp = self.http.request(method, f"{self.url}/api/v3{path}",
+            resp = self.http.request(method, f"{self.url}/api/{api}{path}",
                                      headers={"X-Api-Key": self.api_key}, **kwargs)
         except httpx.HTTPError as exc:
             raise ArrError(f"Could not reach {self.kind.title()}: {exc}") from exc
@@ -95,9 +95,34 @@ class Arr:
             raise ArrError(f"{self.kind.title()} returned HTTP {resp.status_code} for {path}")
         return resp.json()
 
+    def _ui_api(self) -> str:
+        """The API the service's own web UI uses: Sonarr v5 moved its UI to /api/v5, and there the
+        old /api/v3 rename preview no longer matches what the UI (and Organize) shows."""
+        if not hasattr(self, "_ui_api_cached"):
+            api = "v3"
+            if self.kind == "sonarr":
+                try:
+                    major = int(str(self.status().get("version") or "0").split(".")[0])
+                    api = "v5" if major >= 5 else "v3"
+                except (ArrError, ValueError, httpx.HTTPError):
+                    pass
+            self._ui_api_cached = api
+        return self._ui_api_cached
+
+    def _ui_json(self, path: str, **params):
+        """GET from the UI's API, falling back to v3 if that path isn't there."""
+        api = self._ui_api()
+        if api != "v3":
+            resp = self._request("GET", path, api=api, params=params or None)
+            if resp.status_code < 400:
+                return resp.json()
+            if resp.status_code != 404:
+                raise ArrError(f"{self.kind.title()} returned HTTP {resp.status_code} for /api/{api}{path}")
+        return self._json(path, **params)
+
     def naming(self) -> dict:
         """The naming settings (Settings → Media Management): whether renaming is on, and the formats."""
-        cfg = self._json("/config/naming")
+        cfg = self._ui_json("/config/naming")
         keys = (("renameMovies", "standardMovieFormat", "movieFolderFormat") if self.kind == "radarr" else
                 ("renameEpisodes", "standardEpisodeFormat", "dailyEpisodeFormat", "animeEpisodeFormat",
                  "seriesFolderFormat", "seasonFolderFormat"))
@@ -117,7 +142,7 @@ class Arr:
         key = "movieId" if self.kind == "radarr" else "seriesId"
         return [{"existing": f.get("existingPath") or "", "new": f.get("newPath") or "",
                  "season": f.get("seasonNumber"), "episodes": f.get("episodeNumbers") or []}
-                for f in self._json("/rename", **{key: item_id})]
+                for f in self._ui_json("/rename", **{key: item_id})]
 
     def search_titles(self, refs: list[MediaRef]) -> dict:
         """Start an automatic search for these titles in Radarr/Sonarr (those it has).
